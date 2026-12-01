@@ -115,6 +115,7 @@ private slots:
         QTest::newRow("strict (real Enter only)") << "strict";
         QTest::newRow("m365 code card") << "m365";
         QTest::newRow("unknown markup (text fallback)") << "unknown";
+        QTest::newRow("wrapped lines (text fallback)") << "wrapped";
     }
 
     void roundTrip()

@@ -23,6 +23,8 @@
                <pre>), with an empty role="log" live region on the page
     unknown  - replies in a card whose markup matches no known code selector,
                so only the page-text fallback can find the action
+    wrapped  - like unknown, but the one-line JSON is wrapped onto several
+               rows (only the first numbered), breaking it inside strings
   On send it shows a stop button while "streaming", then a reply holding one
   agent block that echoes the prompt length, plus an ordinary code block.
 -->
@@ -111,7 +113,7 @@
         action = { action: 'run_command', command: 'ls -la src' };
       else if (t.indexOf('write_file README.md') >= 0)
         action = { action: 'done', summary: 'README added' };
-      if (mode === 'm365' || mode === 'unknown') {
+      if (mode === 'm365' || mode === 'unknown' || mode === 'wrapped') {
         // A card: header, notice, then one row per line with its number.
         var card = document.createElement('div');
         card.className = mode === 'm365' ? 'fui-Card ___codeBlock_x1y2' : 'fui-Card r1abc2d';
@@ -122,10 +124,18 @@
         note.textContent = "agent isn't fully supported. Syntax highlighting is based on Plain Text.";
         card.appendChild(note);
         var text = mode === 'm365' ? JSON.stringify(action, null, 2) : JSON.stringify(action);
-        text.split('\n').forEach(function (line, i) {
+        var rows = text.split('\n');
+        if (mode === 'wrapped') {
+          // Rows of 16 characters, then an empty last line, as a wrapping
+          // viewer lays it out: continuation rows carry no number.
+          rows = text.match(/.{1,16}/g).concat(['']);
+        }
+        var numbered = 0;
+        rows.forEach(function (line, i) {
           var row = document.createElement('div');
           var num = document.createElement('span');
-          num.textContent = String(i + 1);
+          var first = mode !== 'wrapped' || i === 0 || i === rows.length - 1;
+          num.textContent = first ? String(++numbered) : '';
           num.style.marginRight = '12px';
           var src = document.createElement('span');
           src.textContent = line;

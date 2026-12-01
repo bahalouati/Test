@@ -160,10 +160,51 @@ var __copilotAgent = (function () {
     return copy.textContent || '';
   }
 
-  function parses(objs) {
-    if (!objs.length) return false;
-    try { objs.forEach(function (o) { JSON.parse(o); }); return true; } catch (e) { return false; }
+  function validJson(t) {
+    try { JSON.parse(t); return true; } catch (e) { return false; }
   }
+
+  // A long line that the page wraps onto several rows can come back with a
+  // line break inside a JSON string ("en<newline>d_line"), which JSON
+  // never allows. Drop such breaks.
+  function withoutBreaksInStrings(t) {
+    var out = '', inStr = false, esc = false;
+    for (var i = 0; i < t.length; i++) {
+      var c = t[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') inStr = false;
+        else if (c === '\n' || c === '\r') continue;
+      } else if (c === '"') inStr = true;
+      out += c;
+    }
+    return out;
+  }
+
+  // Line numbers at the start of rows inside an object, counting up from
+  // whatever the first one is (the object's own first row has none).
+  function withoutRowNumbers(t) {
+    var expect = null;
+    return t.split('\n').map(function (row, i) {
+      if (i === 0) return row;
+      var m = /^\s*(\d+)(?=\s|$)/.exec(row);
+      if (m && (expect === null || +m[1] === expect)) { expect = +m[1] + 1; return row.slice(m[0].length); }
+      return row;
+    }).join('\n');
+  }
+
+  // The object as valid JSON, repaired if the page garbled it; null if it
+  // cannot be read.
+  function readable(obj) {
+    var tries = [obj, withoutBreaksInStrings(obj), withoutBreaksInStrings(withoutRowNumbers(obj))];
+    for (var i = 0; i < tries.length; i++)
+      if (validJson(tries[i])) return tries[i];
+    return null;
+  }
+
+  // Loose form for telling the same action apart from a garbled copy of it.
+  function loose(t) { return t.replace(/[\s\d]+/g, ''); }
 
   // The blocks a code area contributes: its action objects, each on its
   // own, if any reading of it yields valid ones; otherwise its plain text
@@ -172,8 +213,8 @@ var __copilotAgent = (function () {
     var text = plainText(el);
     var readings = [text, withoutLineNumbers(text), withoutGutter(el)];
     for (var i = 0; i < readings.length; i++) {
-      var objs = actionObjects(readings[i]);
-      if (parses(objs)) return objs;
+      var objs = actionObjects(readings[i]).map(readable);
+      if (objs.length && objs.every(function (o) { return o !== null; })) return objs;
     }
     return [text];
   }
@@ -218,20 +259,32 @@ var __copilotAgent = (function () {
       });
     });
     // Actions that are not inside any recognised code area (an unknown
-    // renderer): pick them out of the page text. Only valid JSON counts
-    // here (page text around a code area can garble it), and only actions
-    // not already found, compared by content.
-    var known = {};
+    // renderer): pick them out of the page text, repaired where the page
+    // wrapped or numbered their lines, and only those not already found,
+    // compared by content. One that still cannot be read is passed on as
+    // it is, so Copilot is told and can send it again, unless it is just a
+    // garbled copy of one already found (same text but for digits and
+    // spacing).
+    var known = {}, looseKnown = [];
     out.forEach(function (b) {
       try { known[JSON.stringify(JSON.parse(b))] = true; } catch (e) { known['raw:' + squash(b)] = true; }
+      looseKnown.push(loose(b));
     });
     actionObjects(root.innerText || '').forEach(function (obj) {
-      var canon;
-      try { canon = JSON.stringify(JSON.parse(obj)); } catch (e) { return; }
+      var fixed = readable(obj);
+      if (fixed === null) {
+        var l = loose(obj);
+        for (var j = 0; j < looseKnown.length; j++) if (looseKnown[j].indexOf(l) >= 0) return;
+        looseKnown.push(l);
+        out.push(obj);
+        return;
+      }
+      var canon = JSON.stringify(JSON.parse(fixed));
       if (known[canon]) return;
-      for (var k in known) if (k.indexOf('raw:') === 0 && k.indexOf(squash(obj)) >= 0) return;
+      for (var k in known) if (k.indexOf('raw:') === 0 && k.indexOf(squash(fixed)) >= 0) return;
       known[canon] = true;
-      out.push(obj);
+      looseKnown.push(loose(obj));
+      out.push(fixed);
     });
     return out;
   }
