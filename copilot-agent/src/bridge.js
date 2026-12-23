@@ -219,23 +219,42 @@ var __copilotAgent = (function () {
     return [text];
   }
 
-  // Top-level {...} objects in text that mention "action", honouring
-  // JSON strings. Last resort when no code container holds them.
-  function actionObjects(text) {
-    var out = [], depth = 0, start = -1, inStr = false, esc = false;
-    for (var i = 0; i < text.length; i++) {
+  // Where the {...} starting at `start` ends (just past its closing brace),
+  // honouring JSON strings; -1 if it does not close before `limit`.
+  function objectEnd(text, start, limit) {
+    var depth = 0, inStr = false, esc = false;
+    for (var i = start; i < limit; i++) {
       var c = text[i];
       if (inStr) {
         if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false;
-        continue;
       }
-      if (c === '"' && depth > 0) inStr = true;
-      else if (c === '{') { if (depth++ === 0) start = i; }
-      else if (c === '}' && depth > 0) {
-        if (--depth === 0) {
-          var obj = text.slice(start, i + 1);
-          if (/"(action|tool)"\s*:/.test(obj)) out.push(obj);
-        }
+      else if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) return i + 1;
+    }
+    return -1;
+  }
+
+  // The {...} objects in text that mention "action". The text can be a whole
+  // chat, with pieces of source code whose braces and quotes do not pair up,
+  // so nothing is counted across it: every place that looks like the start
+  // of a JSON object is tried on its own.
+  function actionObjects(text) {
+    var out = [];
+    var opening = /\{[\s\d]*"([^"\\\n]{1,40})"\s*:/g;
+    var m;
+    while ((m = opening.exec(text))) {
+      var start = m.index;
+      var isAction = /^(action|tool|actions)$/.test(m[1]);
+      // Other JSON (a data file shown in the chat) gets a short look only.
+      var end = objectEnd(text, start, isAction ? text.length : Math.min(text.length, start + 20000));
+      var obj = end < 0 ? '' : text.slice(start, end);
+      var mentions = /"(action|tool)"\s*:/.test(obj);
+      if (mentions && (isAction || readable(obj) !== null)) {
+        out.push(obj);
+        opening.lastIndex = end;
+      } else {
+        opening.lastIndex = start + 1;
       }
     }
     return out;
@@ -264,10 +283,15 @@ var __copilotAgent = (function () {
     // compared by content. One that still cannot be read is passed on as
     // it is, so Copilot is told and can send it again, unless it is just a
     // garbled copy of one already found (same text but for digits and
-    // spacing).
-    var known = {}, looseKnown = [];
+    // spacing). Copies are counted, not merged: the app tells a new reply
+    // from old ones by how often a block occurs, and Copilot may well ask
+    // for the same thing twice.
+    var known = {}, raw = [], looseKnown = [];
     out.forEach(function (b) {
-      try { known[JSON.stringify(JSON.parse(b))] = true; } catch (e) { known['raw:' + squash(b)] = true; }
+      try {
+        var c = JSON.stringify(JSON.parse(b));
+        known[c] = (known[c] || 0) + 1;
+      } catch (e) { raw.push(squash(b)); }
       looseKnown.push(loose(b));
     });
     actionObjects(root.innerText || '').forEach(function (obj) {
@@ -280,9 +304,8 @@ var __copilotAgent = (function () {
         return;
       }
       var canon = JSON.stringify(JSON.parse(fixed));
-      if (known[canon]) return;
-      for (var k in known) if (k.indexOf('raw:') === 0 && k.indexOf(squash(fixed)) >= 0) return;
-      known[canon] = true;
+      if (known[canon] > 0) { known[canon]--; return; }   // the copy inside a code area
+      for (var k = 0; k < raw.length; k++) if (raw[k].indexOf(squash(fixed)) >= 0) return;
       looseKnown.push(loose(obj));
       out.push(fixed);
     });

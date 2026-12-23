@@ -98,7 +98,9 @@
       // Tests key the reply off markers in the prompt; the default is a
       // harmless list_dir that echoes the prompt length.
       var action = { action: 'list_dir', path: 'reply-' + n + '-len-' + t.length };
-      if (t.indexOf('MOCK_WRITE') >= 0)
+      if (t.indexOf('MOCK_SAME') >= 0)
+        action = { action: 'read_file', path: 'src/same.cpp', start_line: 28, end_line: 85 };
+      else if (t.indexOf('MOCK_WRITE') >= 0)
         action = { action: 'write_file', path: 'README.md', content: '# Demo\n\nA tiny C++ program.\n' };
       else if (t.indexOf('MOCK_REVIEW') >= 0)
         action = { action: 'report_findings', findings: [
