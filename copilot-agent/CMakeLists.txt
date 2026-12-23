@@ -14,6 +14,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Windows only; the non-Windows branches below exist just so the tests can
+# also be run during development elsewhere.
 # Qt 5 only, 5.12 or newer (developed against 5.12.2).
 find_package(Qt5 5.12 REQUIRED COMPONENTS Core Concurrent Gui Widgets Network WebSockets WebEngineCore WebEngineWidgets)
 message(STATUS "Building against Qt ${Qt5_VERSION}")
@@ -74,7 +76,7 @@ add_library(agentedge STATIC
 target_include_directories(agentedge PUBLIC src)
 target_link_libraries(agentedge PUBLIC agentcore Qt5::Core Qt5::Network Qt5::WebSockets)
 
-add_executable(copilot-agent WIN32 MACOSX_BUNDLE
+add_executable(copilot-agent WIN32
     src/main.cpp
     src/mainwindow.h         src/mainwindow.cpp
     src/approvaldialog.h     src/approvaldialog.cpp
@@ -85,9 +87,7 @@ add_executable(copilot-agent WIN32 MACOSX_BUNDLE
 target_link_libraries(copilot-agent PRIVATE
     agentcore agentweb agentedge Qt5::Widgets Qt5::WebEngineWidgets)
 
-install(TARGETS copilot-agent
-    BUNDLE DESTINATION .
-    RUNTIME DESTINATION bin)
+install(TARGETS copilot-agent RUNTIME DESTINATION bin)
 
 if(COPILOTAGENT_BUILD_TESTS)
     enable_testing()

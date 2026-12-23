@@ -65,7 +65,7 @@ Copilot can and will make mistakes, so the app assumes it will:
 | `report_findings` | no             | Review: the list of findings                          |
 | `write_file`      | **yes**, with a diff | Creates or replaces a whole file                |
 | `replace_in_file` | **yes**, with a diff | Replaces one exact, unique snippet               |
-| `run_command`     | **yes**, editable    | Runs a shell command (`bash -c` or `cmd /C`) with a timeout |
+| `run_command`     | **yes**, editable    | Runs a shell command (`cmd /C`) with a timeout |
 | `done`            | no             | Ends the task                                         |
 
 In the approval dialog, **Apply/Run** goes ahead and **Reject** skips the action and the rest
@@ -166,23 +166,11 @@ first file's folder becomes the project folder.
 
 ## Build
 
-You need **Qt 5.12 or newer** (Qt 5 only; Qt 6 is not supported) with the WebEngine module,
-and CMake 3.16 or newer. No Python is needed: CI only uses it to download Qt.
+The app supports **Windows only**. You need **Qt 5.12 or newer** (Qt 5 only; Qt 6 is not
+supported) with the WebEngine module, an MSVC kit (MinGW kits do not include WebEngine), and
+CMake 3.16 or newer. No Python is needed: CI only uses it to download Qt.
 
-```bash
-# Ubuntu/Debian
-sudo apt install qtbase5-dev qtwebengine5-dev cmake g++   # distro Qt 5.15
-
-cmake -S copilot-agent -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/copilot-agent
-```
-
-For Qt 5.12.2, point CMake at the kit, for example
-`-DCMAKE_PREFIX_PATH=$HOME/Qt/5.12.2/gcc_64`. On Windows, Qt
-WebEngine 5.12 needs an MSVC kit (msvc2017_64); MinGW kits do not include it.
-
-### Windows, Qt 5.12.2, MSVC 2019, 32-bit
+### Qt 5.12.2, MSVC 2019, 32-bit
 
 Qt 5.12 has no "msvc2019" kit. Use **MSVC2017 32-bit** (`win32_msvc2017`), which MSVC 2019 links
 against fine because the two are binary-compatible. In the Qt installer, tick
@@ -202,9 +190,8 @@ the build and test commands.) `windeployqt` copies the Qt DLLs, `QtWebEngineProc
 the WebEngine resources next to the exe so it runs on other machines. That machine also needs
 the VC++ 2015-2019 x86 redistributable.
 
-On other Windows setups and on macOS, install Qt with the online installer and tick **Qt WebEngine**. Then
-point CMake at it with `-DCMAKE_PREFIX_PATH=C:/Qt/6.x.x/msvc2019_64`. On Windows, run
-`windeployqt` on the built exe.
+For another Qt 5 MSVC kit, such as `msvc2017_64`, use the matching command prompt and point
+`CMAKE_PREFIX_PATH` at that kit.
 
 ## Which Copilot (Settings → "Copilot")
 
@@ -291,7 +278,7 @@ devtools on the same page. To use Qt's built-in devtools, set
 
 ## Tests
 
-```bash
+```bat
 ctest --test-dir build --output-on-failure
 ```
 
