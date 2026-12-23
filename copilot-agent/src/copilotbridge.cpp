@@ -233,6 +233,13 @@ void CopilotBridge::markSeen(const QStringList &blocks)
         m_baseline[b] += 1;
 }
 
+// The same action twice in one reply (or read twice off the page) runs once.
+static QStringList withoutRepeats(QStringList blocks)
+{
+    blocks.removeDuplicates();
+    return blocks;
+}
+
 void CopilotBridge::poll()
 {
     const int elapsed = int(m_clock.elapsed() / 1000);
@@ -279,7 +286,7 @@ void CopilotBridge::poll()
             return;
         m_poll.stop();
         markSeen(fresh);
-        emit replyReady(fresh);
+        emit replyReady(withoutRepeats(fresh));
     });
 }
 
@@ -291,7 +298,7 @@ void CopilotBridge::readNow()
         run(QStringLiteral("__copilotAgent.snapshot(%1)").arg(jsArg(m_overrides)), [this](const QVariantMap &m) {
             const QStringList fresh = newBlocks(toStrings(m.value(QStringLiteral("blocks"))));
             markSeen(fresh);
-            emit replyReady(fresh);
+            emit replyReady(withoutRepeats(fresh));
         });
     };
     if (m_haveBaseline) {

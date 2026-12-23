@@ -120,6 +120,47 @@ private slots:
         QVERIFY(reply[2][0].toStringList().isEmpty());
     }
 
+    // The chat holds pieces of source code (file parts, search results) whose
+    // braces and quotes do not pair up. They must not hide later actions, and
+    // asking for the same thing again counts as a new action.
+    void unbalancedCodeInTheChat_data()
+    {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("m365 code card") << "m365";
+        QTest::newRow("unknown markup") << "unknown";
+        QTest::newRow("wrapped lines") << "wrapped";
+    }
+
+    void unbalancedCodeInTheChat()
+    {
+        QFETCH(QString, mode);
+        QWebEngineProfile profile;
+        QWebEnginePage page(&profile);
+        QVERIFY(load(page, mode));
+        CopilotBridge bridge;
+        attachWebEnginePage(&bridge, &page);
+        bridge.setPollInterval(200);
+        QSignalSpy reply(&bridge, &CopilotBridge::replyReady);
+
+        const QString code = QStringLiteral("MOCK_SAME\n"
+            "63: void Gen::createConfigGen(Detail* i_ptrECU){\n"
+            "64:     if (x) { qDebug() << \"open\n"
+            "70: static const char *k = \"{\\\"id\\\":\";\n");
+        for (int turn = 0; turn < 3; ++turn) {
+            bridge.sendPrompt(code + QString::number(turn));
+            QVERIFY(reply.wait(20000));
+            const QStringList blocks = reply[turn][0].toStringList();
+            const QJsonObject o = actionIn(blocks);
+            QVERIFY2(o.value("path").toString() == QLatin1String("src/same.cpp"),
+                     qPrintable(QStringLiteral("turn %1: %2").arg(turn).arg(blocks.join(" | "))));
+            QCOMPARE(o.value("end_line").toInt(), 85);
+            QCOMPARE(blocks.size(), 2);
+        }
+        bridge.readNow();
+        QVERIFY(reply.wait(5000));
+        QVERIFY(reply[3][0].toStringList().isEmpty());
+    }
+
     void reportsMissingInput()
     {
         QWebEngineProfile profile;
